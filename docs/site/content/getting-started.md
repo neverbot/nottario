@@ -72,7 +72,7 @@ Rotating it logs everyone out.
 docker compose up -d
 ```
 
-Compose starts a `postgres:16` and the Nottario container alongside
+Compose starts a `postgres:17` and the Nottario container alongside
 it. Open `http://localhost:8080` in a browser, sign in with GitHub,
 and you'll land on the projects list.
 
