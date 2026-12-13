@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from '/static/vendor/lit/lit.js';
 import { formatDate, formatRelativeTime } from '/static/time.js';
 import { PROJECT_VIEWS, viewByKey } from '/static/views.js';
 import { approxTokens, formatBytes, formatCount, perCall, shortToolName } from '/static/usage.js';
+import { MCP_CLIENTS, mcpEndpoint, setupSnippet } from '/static/mcp-setup.js';
 import { buttonStyles } from '/static/components/buttons.js';
 import { tableStyles, dialogStyles } from '/static/components/surfaces.js';
 import { formStyles, selectStyles } from '/static/components/forms.js';
@@ -40,7 +41,8 @@ class NottarioProjectSettings extends LitElement {
     tokenError: { state: true },
     // Inline-confirm UX for the destructive Revoke action: id of the
     // token currently armed (Yes/Cancel shown in the row), or null.
-    _revokeArmedId: { state: true },
+    // Revoked tokens are folded under a "Show N revoked" toggle.
+    _showRevoked: { state: true },
     // Which "Copy …" button most recently fired its post-click ack
     // flash. Cleared on a timeout from the click handler.
     _copyAck: { state: true },
@@ -62,6 +64,8 @@ class NottarioProjectSettings extends LitElement {
     // Inline validation message for the Live idle-minutes field in
     // Settings > General; empty when the value is valid.
     _idleError: { state: true },
+    // Client picked in the token-issued dialog's setup snippet.
+    _setupClient: { state: true },
   };
 
   static styles = [
@@ -148,22 +152,62 @@ class NottarioProjectSettings extends LitElement {
       font-family: ui-monospace, monospace;
     }
 
-    /* MCP usage */
-    .usage {
+    /* MCP tab: four stacked sections divided by a hairline. */
+    .mcp-section {
       margin-top: 28px;
       padding-top: 20px;
       border-top: 1px solid var(--border);
+      box-sizing: border-box;
     }
-    .usage-head {
+    .mcp-section.first { margin-top: 0; padding-top: 0; border-top: 0; }
+    .mcp-section h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+    .section-head {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       gap: 12px;
       flex-wrap: wrap;
       margin-bottom: 6px;
     }
-    .usage-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
-    .usage-head .spacer { flex: 1; }
-    .usage p.helper { margin: 0 0 14px; max-width: 70ch; }
+    .section-head h3 { margin: 0; }
+    .section-head .spacer { flex: 1; }
+    .mcp-section p.helper { margin: 0 0 14px; max-width: 70ch; }
+    .endpoint {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .endpoint-url {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", monospace;
+      font-size: 13px;
+      padding: 5px 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      user-select: all;
+      word-break: break-all;
+    }
+    .table-scroll { overflow-x: auto; }
+    .mcp-section .more { margin-top: 8px; }
+    .with-unit { display: inline-flex; align-items: center; gap: 8px; }
+    .secret-row { display: flex; align-items: center; gap: 8px; }
+    .secret-row .secret { flex: 1; min-width: 0; }
+    .snippet-note { margin: 6px 0 0; }
+    .defaults-form {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+    .defaults-form nottario-field { margin-bottom: 0; }
+    .readonly-setting { margin: 0 0 8px; }
+    .setup-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 16px 0 0;
+      font-size: 13px;
+    }
     .usage-total {
       display: flex;
       flex-wrap: wrap;
@@ -211,15 +255,7 @@ class NottarioProjectSettings extends LitElement {
     }
     .usage .err { color: var(--danger); }
 
-    /* Tokens tab */
-    .tokens-header {
-      display: flex;
-      align-items: baseline;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .tokens-header .spacer { flex: 1; }
-    .tokens-header p.helper { margin: 0; }
+    /* Access tokens */
     .secret-banner {
       background: var(--tint-yellow);
       border: 1px solid var(--badge-warning-border);
@@ -246,8 +282,8 @@ class NottarioProjectSettings extends LitElement {
       background: var(--bg-subtle);
       border: 1px solid var(--border);
       border-radius: 6px;
-      white-space: pre;
-      overflow-x: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
       box-sizing: border-box;
       font-size: 12px;
       margin-top: 12px;
@@ -278,20 +314,9 @@ class NottarioProjectSettings extends LitElement {
     }
     .status.active { color: var(--success); }
     .status.revoked { color: var(--fg-muted); font-weight: 400; }
-    /* Inline revoke confirm: replaces the native window.confirm()
-       so the confirm flow stays inside the table row, on-brand and
-       scannable. Buttons themselves use the shared .btn / .btn.danger
-       classes; only the wrapper layout is local. */
-    .revoke-confirm {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: var(--fg);
-    }
-    .revoke-confirm strong { font-weight: 500; }
     /* Non-member empty state — tokenised. */
     .tokens-locked {
+      margin: 0;
       padding: 24px;
       text-align: center;
       color: var(--fg-muted);
@@ -335,7 +360,10 @@ class NottarioProjectSettings extends LitElement {
     this.showIssueToken = false;
     this.issuedToken = null;
     this.tokenError = '';
-    this._revokeArmedId = null;
+    this._showRevoked = false;
+    // Set once the issued secret (or a snippet holding it) is copied,
+    // so closing the panel before that asks first.
+    this._secretCopied = false;
     this._copyAck = null;
     this._addRoleColor = null;
     this._editingRoleId = null;
@@ -343,7 +371,7 @@ class NottarioProjectSettings extends LitElement {
     this._editRoleColor = '';
     new EscController(this, (e) => {
       if (this.showIssueToken) {
-        this._closeTokenDialog();
+        this._requestCloseTokenDialog();
         e.stopPropagation();
         return;
       }
@@ -361,6 +389,10 @@ class NottarioProjectSettings extends LitElement {
 
   updated(changed) {
     if (changed.has('projectId')) this.load();
+    // autofocus does not fire on markup Lit renders after load.
+    if (changed.has('showIssueToken') && this.showIssueToken && !this.issuedToken) {
+      this.renderRoot.querySelector('.dialog input[name="name"]')?.focus();
+    }
   }
 
   async load() {
@@ -630,7 +662,6 @@ class NottarioProjectSettings extends LitElement {
       { id: 'roles', label: 'Roles', body: () => this.renderRoles() },
       { id: 'priorities', label: 'Priorities', body: () => this.renderPriorities() },
       { id: 'members', label: 'Members', body: () => this.renderMembers() },
-      { id: 'tokens', label: 'Tokens', body: () => this.renderTokens() },
       { id: 'mcp', label: 'MCP', body: () => this.renderMCP() },
     ];
     const active = tabs.find((t) => t.id === this.activeTab) || tabs[0];
@@ -718,33 +749,65 @@ class NottarioProjectSettings extends LitElement {
     `;
   }
 
+  // The MCP tab holds everything about agents reaching this project:
+  // where to connect, the access tokens they authenticate with, the
+  // defaults they get, and what they have used.
   renderMCP() {
-    const p = this.project;
-    const admin = this.me?.is_admin;
+    const url = mcpEndpoint(window.location.origin);
     return html`
-      <p class="helper" style="margin:0 0 12px">
-        Settings that affect how this project is exposed over the MCP server.
-      </p>
-      ${
-        admin
-          ? html`
-          <nottario-field label="Default page size for tasks.list" hint="tasks per page" style="max-width:320px">
-            <input type="number" min="1" max="500" .value=${String(p.mcp_page_size || 50)}
-                   @change=${(e) => this.saveMCPPageSize(e.target.value)}
-                   style="width:96px;font-variant-numeric:tabular-nums">
-          </nottario-field>`
-          : html`
-          <p style="margin:0 0 12px">
-            <strong>Default page size for tasks.list:</strong>
-            ${p.mcp_page_size || 50} tasks per page
-            <span class="muted">(admin only)</span>
-          </p>`
-      }
-      <p class="helper" style="margin-top:8px">
-        Agents that call <code>nottario.tasks.list</code> without an explicit
-        <code>limit</code> get this many tasks per page. Hard range: 1–500.
-      </p>
+      <section class="mcp-section first" aria-labelledby="connect-title">
+        <h3 id="connect-title">Connect</h3>
+        <p class="helper">
+          Agents reach this project through Nottario's MCP server. Each agent
+          sends an access token in an <code>Authorization: Bearer</code> header,
+          and a token works only on this project.
+        </p>
+        <div class="endpoint">
+          <code class="endpoint-url">${url}</code>
+          <button class=${this._copyBtnClass('endpoint')}
+                  @click=${() => this._copyAndAck(url, 'endpoint')}>
+            ${this._copyBtnLabel('endpoint', 'Copy URL')}
+          </button>
+        </div>
+      </section>
+      ${this.renderTokens()}
+      ${this._isMember() ? this._renderAgentDefaults() : null}
       ${this._isMember() ? this._renderUsage() : null}
+    `;
+  }
+
+  _renderAgentDefaults() {
+    const p = this.project;
+    const size = p.mcp_page_size || 50;
+    const help = html`Agents that call <code>tasks.list</code> without a
+      <code>limit</code> get this many tasks per page, from 1 to 500.`;
+    return html`
+      <section class="mcp-section" aria-labelledby="defaults-title">
+        <h3 id="defaults-title">Agent defaults</h3>
+        ${
+          this.me?.is_admin
+            ? html`
+            <form class="defaults-form" @submit=${(e) => this.saveMCPPageSize(e)}>
+              <nottario-field label="Tasks per page in tasks.list">
+                <span class="with-unit">
+                  <input name="mcp_page_size" class="inline-field idle-input" type="number"
+                         aria-label="Tasks per page in tasks.list"
+                         min="1" max="500" step="1" required
+                         .value=${String(size)}>
+                  <span class="muted">tasks</span>
+                  <button type="submit" class="btn secondary">Save</button>
+                </span>
+              </nottario-field>
+            </form>
+            <p class="helper">${help}</p>`
+            : html`
+            <p class="readonly-setting">
+              <strong>Tasks per page in tasks.list:</strong> ${size}
+              <span class="muted">(set by an admin)</span>
+            </p>
+            <p class="helper">${help}</p>`
+        }
+      </section>
     `;
   }
 
@@ -778,7 +841,7 @@ class NottarioProjectSettings extends LitElement {
         this._usageLoading = true;
         this._loadUsage(this._usageDays || 30);
       }
-      return html`<section class="usage"><div class="muted">Loading usage…</div></section>`;
+      return html`<section class="mcp-section usage"><div class="muted">Loading usage…</div></section>`;
     }
     const u = this._usage;
     const days = this._usageDays || u.days;
@@ -788,8 +851,8 @@ class NottarioProjectSettings extends LitElement {
     const shown = this._usageAllTools ? tools : tools.slice(0, 12);
     const maxOut = Math.max(1, ...tools.map((t) => t.bytes_out));
     return html`
-      <section class="usage" aria-labelledby="usage-title">
-        <div class="usage-head">
+      <section class="mcp-section usage" aria-labelledby="usage-title">
+        <div class="section-head">
           <h3 id="usage-title">Usage</h3>
           <div class="spacer"></div>
           <select class="select" aria-label="Window" @change=${(e) => this._loadUsage(Number(e.target.value))}>
@@ -799,16 +862,18 @@ class NottarioProjectSettings extends LitElement {
         <p class="helper">
           What agents exchanged with this project over MCP. Everything sent
           to an agent stays in its context, so this is what Nottario costs
-          it, at roughly four bytes per token.
+          it, at roughly four bytes per LLM token.
         </p>
         ${this._usageError ? html`<p class="err">${this._usageError}</p>` : null}
         ${
-          !total.calls
-            ? html`<p class="muted">No MCP calls in the last ${days} days.</p>`
-            : html`
+          this._usageError
+            ? null
+            : !total.calls
+              ? html`<p class="muted">No MCP calls in the last ${days} days.</p>`
+              : html`
           <p class="usage-total">
             <span><strong>${formatCount(total.calls)}</strong>calls</span>
-            <span title="≈ ${formatCount(approxTokens(total.bytes_out))} tokens">
+            <span title="≈ ${formatCount(approxTokens(total.bytes_out))} LLM tokens">
               <strong>${formatBytes(total.bytes_out)}</strong>sent to agents
             </span>
             <span><strong>${formatBytes(total.bytes_in)}</strong>received</span>
@@ -816,6 +881,7 @@ class NottarioProjectSettings extends LitElement {
           </p>
 
           <h4>By tool</h4>
+          <div class="table-scroll">
           <table class="data-table">
             <thead>
               <tr>
@@ -833,7 +899,7 @@ class NottarioProjectSettings extends LitElement {
                 <tr>
                   <td class="mono">${shortToolName(t.tool)}</td>
                   <td class="num">${formatCount(t.calls)}</td>
-                  <td class="num" title="≈ ${formatCount(approxTokens(t.bytes_out))} tokens">
+                  <td class="num" title="≈ ${formatCount(approxTokens(t.bytes_out))} LLM tokens">
                     ${formatBytes(t.bytes_out)}<span class="share" aria-hidden="true"><span style="width:${Math.round((100 * t.bytes_out) / maxOut)}%"></span></span>
                   </td>
                   <td class="num">${formatBytes(perCall(t.bytes_out, t.calls))}</td>
@@ -843,6 +909,7 @@ class NottarioProjectSettings extends LitElement {
               )}
             </tbody>
           </table>
+          </div>
           ${
             tools.length > shown.length || this._usageAllTools
               ? html`<button class="btn secondary more" @click=${() => (this._usageAllTools = !this._usageAllTools)}>
@@ -851,11 +918,12 @@ class NottarioProjectSettings extends LitElement {
               : null
           }
 
-          <h4>By token</h4>
+          <h4>By access token</h4>
+          <div class="table-scroll">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Token</th>
+                <th>Access token</th>
                 <th class="num">Calls</th>
                 <th class="num">Sent to agents</th>
                 <th class="num">Received</th>
@@ -889,7 +957,8 @@ class NottarioProjectSettings extends LitElement {
                   : null
               }
             </tbody>
-          </table>`
+          </table>
+          </div>`
         }
       </section>
     `;
@@ -1093,22 +1162,20 @@ class NottarioProjectSettings extends LitElement {
     `;
   }
 
-  async saveMCPPageSize(value) {
-    const n = parseInt(value, 10);
-    if (!n || n < 1 || n > 500) {
-      this.error = 'page size must be between 1 and 500';
-      return;
-    }
+  async saveMCPPageSize(e) {
+    // The input's min/max/required already stop an out-of-range
+    // submit; the server re-checks.
+    const n = parseInt(e.target.mcp_page_size.value, 10);
     try {
-      const res = await fetch(`/api/projects/${this.projectId}/mcp`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mcp_page_size: n }),
+      await formButton(e, async () => {
+        const res = await fetch(`/api/projects/${this.projectId}/mcp`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mcp_page_size: n }),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'failed');
+        await this.load();
       });
-      if (!res.ok) throw new Error((await res.json()).error || 'failed');
-      await this.load();
-      // Input @change handler — no button to ack on, so toast.
-      toast.success('MCP page size saved.');
     } catch (err) {
       this.error = err.message;
       toast.error(`Couldn't save: ${err.message}`);
@@ -1309,17 +1376,23 @@ class NottarioProjectSettings extends LitElement {
   // freshness of an active token reads at a glance. Older than 30
   // days falls back to the absolute date so we don't pretend to
   // know "47 days ago".
-  _armRevoke(id) {
-    this._revokeArmedId = id;
+
+  _copyBtnClass(which, kind = 'secondary') {
+    const a = this._copyAck?.which === which ? this._copyAck : null;
+    if (!a) return `btn ${kind}`;
+    return a.ok ? `btn ${kind} copy-ok` : 'btn secondary copy-err';
   }
 
-  _cancelRevoke() {
-    this._revokeArmedId = null;
+  _copyBtnLabel(which, rest) {
+    const a = this._copyAck?.which === which ? this._copyAck : null;
+    if (!a) return rest;
+    return a.ok ? '✓ Copied' : "Couldn't copy, select the text";
   }
 
   async _copyAndAck(text, which) {
     const ok = await copyToClipboard(text);
     this._copyAck = { which, ok };
+    if (ok && (which === 'token' || which === 'snippet')) this._secretCopied = true;
     // Success clears fast (1.5s); failure lingers longer (3s) so the
     // user has time to read the fallback instruction ("select the
     // text above") before the button reverts.
@@ -1342,9 +1415,25 @@ class NottarioProjectSettings extends LitElement {
   }
 
   _openTokenDialog() {
+    this._secretCopied = false;
     this.showIssueToken = true;
     this.issuedToken = null;
     this.tokenError = '';
+  }
+
+  // Closing the issued panel loses the secret for good, so ask first
+  // when nothing holding it was copied.
+  async _requestCloseTokenDialog() {
+    if (this.issuedToken && !this._secretCopied) {
+      const ok = await confirm({
+        title: 'Close without copying the token?',
+        body: 'It will not be shown again. You would have to issue a new one.',
+        confirmLabel: 'Close anyway',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    this._closeTokenDialog();
   }
 
   _closeTokenDialog() {
@@ -1380,8 +1469,16 @@ class NottarioProjectSettings extends LitElement {
     }
   }
 
-  async _revokeToken(id) {
-    this._revokeArmedId = null;
+  async _revokeToken(t) {
+    const named = t.owned_by_caller !== false && t.name;
+    const ok = await confirm({
+      title: named ? `Revoke "${t.name}"?` : "Revoke another member's token?",
+      body: 'Agents using it lose access immediately. This cannot be undone.',
+      confirmLabel: 'Revoke',
+      danger: true,
+    });
+    if (!ok) return;
+    const id = t.id;
     try {
       const res = await fetch(`/api/projects/${this.projectId}/tokens/${id}`, {
         method: 'DELETE',
@@ -1397,27 +1494,44 @@ class NottarioProjectSettings extends LitElement {
   }
 
   renderTokens() {
+    const head = (action) => html`
+      <div class="section-head">
+        <h3 id="tokens-title">Access tokens</h3>
+        <div class="spacer"></div>
+        ${action}
+      </div>`;
     if (!this._isMember()) {
       return html`
-        <div class="tokens-locked">
-          Only project members can manage API tokens.
-        </div>
+        <section class="mcp-section" aria-labelledby="tokens-title">
+          ${head(null)}
+          <p class="tokens-locked">
+            Only project members can issue access tokens. Ask an admin to add
+            you to the project.
+          </p>
+        </section>
       `;
     }
-    // Lazy-load on first paint of this tab.
+    // Lazy-load on first paint of the tab.
     if (this.tokens === null) {
       this._loadTokens();
-      return html`<div class="muted">Loading tokens…</div>`;
+      return html`
+        <section class="mcp-section" aria-labelledby="tokens-title">
+          ${head(null)}
+          <div class="muted">Loading access tokens…</div>
+        </section>`;
     }
+    // Live credentials first; revoked ones stay out of the way.
+    const active = this.tokens.filter((t) => !t.revoked_at);
+    const revoked = this.tokens.filter((t) => t.revoked_at);
     return html`
-      <div class="tokens-header">
-        <p class="helper">
-          API tokens authenticate MCP agents. Each is scoped to this project.
-        </p>
-        <div class="spacer"></div>
-        <button class="btn primary" @click=${() => this._openTokenDialog()}>New token</button>
-      </div>
+      <section class="mcp-section" aria-labelledby="tokens-title">
+      ${head(html`<button class="btn primary" @click=${() => this._openTokenDialog()}>New access token</button>`)}
+      <p class="helper">
+        Tokens are personal. Issue one per agent or machine, so revoking one
+        disconnects only that agent.
+      </p>
       ${this.tokenError ? html`<div class="error">${this.tokenError}</div>` : null}
+      <div class="table-scroll">
       <table class="data-table">
         <thead>
           <tr>
@@ -1431,18 +1545,32 @@ class NottarioProjectSettings extends LitElement {
         </thead>
         <tbody>
           ${
-            this.tokens.length === 0
-              ? html`<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">No tokens yet.</td></tr>`
-              : this.tokens.map((t) => this._renderTokenRow(t))
+            active.length === 0
+              ? html`<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">${
+                  revoked.length
+                    ? 'No active access tokens. Issue one to connect an agent.'
+                    : 'No access tokens yet. Issue one to connect your first agent.'
+                }</td></tr>`
+              : active.map((t) => this._renderTokenRow(t))
           }
+          ${this._showRevoked ? revoked.map((t) => this._renderTokenRow(t)) : null}
         </tbody>
       </table>
+      </div>
+      ${
+        revoked.length
+          ? html`<button class="btn secondary more" aria-expanded=${this._showRevoked ? 'true' : 'false'}
+                  @click=${() => (this._showRevoked = !this._showRevoked)}>
+              ${this._showRevoked ? 'Hide revoked tokens' : `Show ${revoked.length} revoked`}
+            </button>`
+          : null
+      }
       ${this.showIssueToken ? this._renderTokenDialog() : null}
+      </section>
     `;
   }
 
   _renderTokenRow(t) {
-    const armed = this._revokeArmedId === t.id;
     // Admins see other users' tokens with name + prefix redacted by
     // the backend — those are credentials, not project metadata. We
     // surface "—" for both fields and an "other user" hint so the
@@ -1457,7 +1585,7 @@ class NottarioProjectSettings extends LitElement {
         <td>${nameCell}</td>
         <td class="mono">${prefixCell}</td>
         <td title=${t.created_at || ''}>${t.created_at ? formatDate(t.created_at) : '—'}</td>
-        <td title=${t.last_used_at || ''}>${t.last_used_at ? formatRelativeTime(t.last_used_at) : '—'}</td>
+        <td title=${t.last_used_at || ''}>${t.last_used_at ? formatRelativeTime(t.last_used_at) : html`<span class="muted">Never</span>`}</td>
         <td>
           ${
             t.revoked_at
@@ -1469,18 +1597,10 @@ class NottarioProjectSettings extends LitElement {
           ${
             t.revoked_at
               ? null
-              : armed
-                ? html`
-                  <span class="revoke-confirm" role="alert">
-                    <strong>Revoke?</strong>
-                    <button class="btn secondary"
-                            @click=${() => this._cancelRevoke()}>Cancel</button>
-                    <button class="btn danger"
-                            @click=${() => this._revokeToken(t.id)}>Revoke</button>
-                  </span>`
-                : html`
-                  <button class="delete" title="Revoke token" aria-label="Revoke token"
-                          @click=${() => this._armRevoke(t.id)}>✕</button>`
+              : html`
+                <button class="delete" title="Revoke token"
+                        aria-label=${t.owned_by_caller !== false && t.name ? `Revoke ${t.name}` : 'Revoke token'}
+                        @click=${() => this._revokeToken(t)}>✕</button>`
           }
         </td>
       </tr>
@@ -1490,43 +1610,37 @@ class NottarioProjectSettings extends LitElement {
   _renderTokenDialog() {
     if (this.issuedToken) {
       const secret = this.issuedToken.plaintext;
-      // Build the snippet from the URL the user is currently viewing
-      // this page on — that's the same origin they (and their agent)
-      // will use to reach the MCP. Works for localhost dev, VPN-only
-      // self-hosts and public Traefik deployments without per-instance
-      // config.
-      const snippet = `claude mcp add nottario ${window.location.origin}/mcp \\
-  --transport http \\
-  --header "Authorization: Bearer ${secret}" \\
-  --scope local`;
-      const ackFor = (w) => (this._copyAck && this._copyAck.which === w ? this._copyAck : null);
-      const btnClass = (w) => {
-        const a = ackFor(w);
-        if (!a) return 'btn secondary';
-        return a.ok ? 'btn secondary copy-ok' : 'btn secondary copy-err';
-      };
-      const btnLabel = (w, rest) => {
-        const a = ackFor(w);
-        if (!a) return rest;
-        if (a.ok) return '✓ Copied';
-        return 'Couldn’t copy — select the text above';
-      };
+      // The snippet uses the origin this page is viewed on: the same
+      // one the agent will reach the MCP on, whether localhost, a VPN
+      // address or a public host.
+      const url = mcpEndpoint(window.location.origin);
+      const client = this._setupClient || MCP_CLIENTS[0].key;
+      const snippet = setupSnippet(client, url, secret);
       return html`
         <div class="dialog">
-          <div class="panel wide">
-            <h3>Token issued</h3>
+          <div class="panel wide" role="dialog" aria-modal="true" aria-labelledby="issued-title">
+            <h3 id="issued-title">Access token issued</h3>
             <div class="secret-banner">
               <strong>Copy this token now.</strong> It will not be shown again.
             </div>
-            <div class="secret">${secret}</div>
-            <p class="helper" style="margin:14px 0 4px">Install in Claude Code:</p>
+            <div class="secret-row">
+              <div class="secret">${secret}</div>
+              <button class=${this._copyBtnClass('token')}
+                      @click=${() => this._copyAndAck(secret, 'token')}>${this._copyBtnLabel('token', 'Copy')}</button>
+            </div>
+            <div class="setup-head">
+              <label for="setup-client">Set up your agent with</label>
+              <select id="setup-client" class="select"
+                      @change=${(e) => (this._setupClient = e.target.value)}>
+                ${MCP_CLIENTS.map((c) => html`<option value=${c.key} ?selected=${c.key === client}>${c.label}</option>`)}
+              </select>
+            </div>
             <div class="snippet">${snippet}</div>
+            <p class="helper snippet-note">The snippet already includes your token.</p>
             <div class="actions-row" style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
-              <button class=${btnClass('token')}
-                      @click=${() => this._copyAndAck(secret, 'token')}>${btnLabel('token', 'Copy token')}</button>
-              <button class=${btnClass('snippet')}
-                      @click=${() => this._copyAndAck(snippet, 'snippet')}>${btnLabel('snippet', 'Copy snippet')}</button>
-              <button class="btn primary" @click=${() => this._closeTokenDialog()}>Done</button>
+              <button class="btn secondary" @click=${() => this._requestCloseTokenDialog()}>Done</button>
+              <button class=${this._copyBtnClass('snippet', 'primary')}
+                      @click=${() => this._copyAndAck(snippet, 'snippet')}>${this._copyBtnLabel('snippet', 'Copy snippet')}</button>
             </div>
           </div>
         </div>
@@ -1534,14 +1648,14 @@ class NottarioProjectSettings extends LitElement {
     }
     return html`
       <div class="dialog">
-        <div class="panel">
-          <h3>New API token</h3>
+        <div class="panel" role="dialog" aria-modal="true" aria-labelledby="new-token-title">
+          <h3 id="new-token-title">New access token</h3>
           ${this.tokenError ? html`<div class="error">${this.tokenError}</div>` : null}
           <form @submit=${(e) => this._issueToken(e)}>
-            <nottario-field label="Name" hint="so you remember which agent uses it">
+            <nottario-field label="Name" hint="the agent or machine that will use it">
               <input name="name" required autofocus placeholder="laptop, ci-runner, …">
             </nottario-field>
-            <nottario-field label="Default role" hint="optional — used when the agent doesn't specify one">
+            <nottario-field label="Default role" hint="optional, used when the agent does not name one">
               <select name="default_role_id">
                 <option value="">(none)</option>
                 ${this.roles.map((r) => html`<option value=${r.id}>${r.label}</option>`)}
