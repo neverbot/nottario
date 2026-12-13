@@ -79,10 +79,10 @@ and you'll land on the projects list.
 ## 5. Create a project and a token
 
 From the projects list, hit **New project**. Open it, go to
-**Settings → Tokens**, and issue an API token. The secret is shown
-once; copy it now. The Settings tab also gives you a one-line
-`claude mcp add …` snippet that wires your local agent into this
-specific project — see [MCP integration](/mcp/) for the details.
+**Settings → MCP**, and issue an access token. The secret is shown
+once; copy it now. The same dialog gives you a setup snippet for your
+MCP client that wires your agent into this specific project; see
+[MCP integration](/mcp/) for the details.
 
 Once an agent starts picking up work you'll see it on the
 [Kanban](/kanban/) or [Gantt](/gantt/) views, and what it is doing

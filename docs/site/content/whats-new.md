@@ -10,6 +10,14 @@ User-visible changes shipped to `ghcr.io/neverbot/nottario:latest`,
 newest first. Every push to master ships `:latest`; versioned tags
 are cut on demand.
 
+## 2026-12-13
+
+- Project Settings now has a single **MCP** tab for everything about
+  agents: the endpoint URL to connect to, access tokens, agent defaults
+  and usage. It replaces the separate Tokens and MCP tabs, and the
+  token dialog offers a setup snippet for any MCP client, not only
+  Claude Code. See [MCP integration](/mcp/).
+
 ## 2026-11-03
 
 - Agents now record the decision each answered question led to, as one

@@ -124,7 +124,7 @@ backups, upgrades): [Self-hosting](https://neverbot.github.io/nottario/self-host
 
 Nottario exposes its full surface to MCP-capable clients (Claude
 Code, Claude Desktop, Cursor). One token per project, no ambient
-scope. From a project's web UI: **Settings → Tokens → New token**,
+scope. From a project's web UI: **Settings → MCP → New access token**,
 then in the repo the agent will work on:
 
 ```bash

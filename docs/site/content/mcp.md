@@ -11,17 +11,21 @@ serves the web UI. One container, two interfaces.
 
 ## Wire an agent in one command
 
-From your project's **Settings → Tokens** tab in the web UI, issue
-an API token. The page shows a copy-paste line that looks like:
+From your project's **Settings → MCP** tab in the web UI, copy the
+endpoint URL and issue an access token. The token is shown once,
+together with a setup snippet for your client: a generic JSON config
+that most MCP clients accept, or a one-line install for clients that
+have one, such as Claude Code:
 
 ```
-claude mcp add nottario --transport http \
+claude mcp add nottario https://your-host/mcp \
+  --transport http \
   --header "Authorization: Bearer <your-token>" \
-  -- https://your-host/mcp
+  --scope local
 ```
 
-That installs the MCP server into your local Claude Code config,
-scoped to one project (the project the token was issued under).
+Either way the connection is scoped to one project (the project the
+token was issued under).
 An agent using that token can only read or write data in that
 project — admin tokens are not exempt.
 

@@ -93,7 +93,7 @@ If you see `"token scoped to project X, request targets Y"`:
 3. Retry the call.
 
 If the human needs the agent to work on a different project, they
-must issue a new token from that project's Settings → Tokens panel
+must issue a new token from that project's Settings → MCP tab
 and point the MCP client at the new token (`claude mcp remove
 nottario -s local` then `claude mcp add … --scope local` with the
 fresh secret).

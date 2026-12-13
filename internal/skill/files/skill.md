@@ -31,7 +31,7 @@ the work needs it:
    are an admin, and the one project your token reaches
    (`memberships[0].project_id`). Pass that `project_id` explicitly on
    every call. A failure means the token is missing or revoked: stop
-   and ask the human for a new one (project → Settings → Tokens).
+   and ask the human for a new one (project → Settings → MCP).
 2. **Check the bundle.** `whoami.skill_bundle_version` must equal
    `sha256:` + the SHA-256 of `SHA256SUMS` where this bundle is
    installed. If not, reinstall (`references/install.md`) and tell the
