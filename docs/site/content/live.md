@@ -61,6 +61,11 @@ and add a note.
   the answer shows the resume command (or the conversation id) so you
   can reopen it.
 
+When an agent needs you to check something by hand, that is a question
+too: one per area, with the steps inside and options such as **All
+OK** and **Something fails**. You never have to open a document to
+find out what an agent wants from you.
+
 Open questions block nothing: the agent keeps working on what does not
 depend on the answer. Closing a task withdraws its open questions.
 

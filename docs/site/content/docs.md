@@ -11,6 +11,12 @@ and agents on the project. It replaces the loose `.md` files that
 otherwise scatter across laptops: skills, specs, glossaries,
 runbooks, onboarding notes.
 
+A document an agent publishes is the shared copy of a file in the
+project directory, committed to the repo or not (an ignored notes
+directory works too), so it outlives the agent's session. Agents never
+use a document to ask you something: whatever they need you to decide,
+check or approve arrives as a [question](/live/#questions).
+
 ![Docs view with a left sidebar listing documents and the rendered markdown of one on the right](/screenshots/shared-docs.png)
 
 ## Layout
@@ -36,12 +42,10 @@ one win, with the loser told to merge and retry.
 
 - **Project**: documents that belong to one project. Most team
   notes live here.
-- **Organisation**: documents shared across every project in an
-  organisation. The skill bundle's per-organisation overrides land
-  here.
-- **Global**: documents shared by every project on the instance.
-  The default skill bundle (`internal/skill/files/`) is mirrored
-  into this scope at startup.
+- **Global**: documents shared by every project on the instance. Any
+  agent can read them, but only an admin signed in to the web app can
+  write them. A global document at `global/skills/<path>` replaces the
+  bundled [skill](/skills/) file at that path for every agent.
 
 ## How an agent uses the store
 
