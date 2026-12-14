@@ -16,9 +16,9 @@ on each developer's laptop. Three kinds, all stored the same way:
 - **`context`** — living project documentation: glossaries, decisions
   (ADRs), onboarding, runbooks. The canonical answer to "what does X
   mean in this codebase".
-- **`note`** — scratchpads, half-baked ideas, follow-ups too small to
-  be tasks. Filed by whoever (human or agent) wants to remember
-  something.
+- **`note`** — ideas, findings and follow-ups too small to be tasks
+  that someone may need later. Not a scratchpad for the current
+  session (see "What a document is not").
 
 ## Scopes
 
@@ -312,9 +312,16 @@ edit that broke an assumption.
 
 ## Idiomatic patterns
 
-### "Mirror repo markdown into Nottario"
+### "Mirror project markdown into Nottario"
 
-Any markdown file in the repo that describes the project itself —
+**Every document an agent publishes is a file in the project
+directory**, and the Nottario document is its shared copy. The file
+may be committed or not: a notes directory listed in `.gitignore` is
+fine. What matters is that it lives in the project, not only in
+Nottario and not in a session scratch area. Write or edit the file
+first, then publish it (`docs.upload_url`).
+
+Any markdown file in the project that describes the project itself —
 not source, not generated output — should have a mirror in the docs
 domain so agents on other laptops (or agents that never clone the
 repo, like an MCP-only helper) can read it. Concretely:
@@ -330,24 +337,41 @@ repo, like an MCP-only helper) can read it. Concretely:
   incident reports, design briefs, methodology docs (branching
   strategy, release checklist, on-call playbook). `kind: context`,
   typically under `projects/<id>/context/…`.
-- **Personal scratchpads and half-baked ideas** that don't warrant a
-  task yet. `kind: note`, typically under
-  `projects/<id>/notes/<login>/…`.
+- **Notes**: ideas and findings that don't warrant a task yet but
+  someone may need later. `kind: note`, typically under
+  `projects/<id>/notes/<login>/…`, from a notes directory in the
+  project (committed or ignored, as the team prefers).
 
 **Rule of thumb.** If a future teammate (human or agent) would
 benefit from reading it, and it's not a task and not source code,
-it belongs in Nottario docs. If you edit the repo copy, update the
-Nottario copy in the same session — the read → edit → commit → write
+it belongs in a project file mirrored to Nottario docs. If you edit
+the local copy, update the Nottario copy in the same session — the read → edit → commit → write
 sync flow below is the contract; don't let the two copies drift.
 
 Small style tweaks or typo fixes on a mirrored file still count as
 edits: bump the Nottario copy too, otherwise the next agent syncing
 from Nottario will silently undo your fix.
 
+### What a document is not
+
+- **Not a session artefact.** Plans and to-do lists from your AI
+  tool, checklists for the current conversation, drafts and scratch
+  output stay in your scratch area and are never published. A
+  document must still make sense to a teammate after your session
+  ends.
+- **Not a channel to the human.** Never write a document for the
+  human to read so they can decide, check, approve or answer
+  something, and never point them to one for that. Anything the human
+  must decide, check or do goes through `questions.ask`
+  (`domains/questions.md`), self-contained, on the task it belongs to.
+- **Not a task list.** Work to do is tasks and steps.
+
 ### "Record this decision"
 
 A short ADR-style document under `context/decisions/`. Two minutes of
-your time saves the next agent a lot of context discovery later:
+your time saves the next agent a lot of context discovery later.
+Write it in the project's decisions directory first, then publish it;
+without a shell, `docs.write` with the same body:
 
 ```text
 nottario.docs.write {
@@ -362,8 +386,9 @@ nottario.docs.write {
 
 ### "I just learned something, save it as a note"
 
-If it's too small for a task and not a decision, file a note. Future
-you will thank present you:
+If it's too small for a task and not a decision, file a note: write it
+in the project's notes directory, then publish it (without a shell,
+`docs.write` with the same body):
 
 ```text
 nottario.docs.write {
@@ -392,8 +417,8 @@ Without a shell: `docs.read`, edit `content`, `docs.write` with
 
 ## Keeping a local file in sync with Nottario
 
-Some documents live in **two places at once**: as a `.md` file on disk
-(committed to the repo) and as a Nottario document. `claude.md` is the
+Documents live in **two places at once**: as a `.md` file in the
+project directory (committed or not) and as a Nottario document. `claude.md` is the
 canonical example, but the same pattern applies to anything an agent
 edits in both surfaces — operating manuals, ADRs the team also wants
 in the repo, anything you can imagine being touched concurrently by a
@@ -446,9 +471,9 @@ lockstep using the optimistic-concurrency primitives:
 
 **Generic rule:** for *any* document an agent edits both as a file
 and via MCP, read-then-write under `expected_version` is the
-contract. The repo commit and the Nottario write are two sides of
-the same change; finish both before moving on, in this order:
-read → edit → commit → write.
+contract. The local change (committed when the file is tracked) and
+the Nottario write are two sides of the same change; finish both
+before moving on, in this order: read → edit → commit → write.
 
 This `claude.md`-style sync flow is the same one called out in the
 project's own `claude.md` under **Document sync (local files ↔

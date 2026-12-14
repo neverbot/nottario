@@ -96,10 +96,12 @@ When the human says "what's next", "carry on" or similar:
   component or how components relate, update the graph
   (`domains/architecture.md`).
 - **Side-work mentioned?** File it now (section 5).
-- **Project markdown changed?** ADRs, runbooks, design notes, agent
-  instructions (`claude.md`, `AGENTS.md`, skill files): publish or
-  update the Nottario document too, under `expected_version`
-  (`domains/docs.md`).
+- **Project markdown changed?** Files in the project directory,
+  committed or not: ADRs, runbooks, design notes, agent instructions
+  (`claude.md`, `AGENTS.md`, skill files). Publish or update the
+  Nottario document too, under `expected_version`
+  (`domains/docs.md`). Session artefacts (your tool's plans, scratch
+  files) are never published.
 
 ## 5. File work as you discover it
 
@@ -128,7 +130,8 @@ Detail in `domains/questions.md`.
   end their report with any question for the human, and you file it.
 - **Every question for the human goes to Nottario** (`questions.ask`),
   always. If you think the human is there to answer, you may also ask
-  it in the chat.
+  it in the chat. Anything they must decide, check or approve is a
+  question too: never point them to a document to read and answer.
 - **Answered outside Nottario** (in the chat or anywhere else)? Call
   `questions.record_answer` with their answer at once, so the question
   reads answered in Nottario too. It is only for answers the human

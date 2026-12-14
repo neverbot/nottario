@@ -133,10 +133,12 @@ and a `notice`.
 
 ## Always ask in Nottario
 
-Every question for the human goes to Nottario with `questions.ask`,
-always: it is the record of what was asked and decided, and what the
-human sees in the Questions and Live views. If you think the human is
-in the chat to answer, you may also ask it there.
+Anything the human must decide, check, approve or do goes to Nottario
+with `questions.ask`, always. Never put it in a document, a comment or
+a file and point the human there. A question is the record of what was
+asked and decided, and what the human sees in the Questions and Live
+views. If you think the human is in the chat to answer, you may also
+ask it there.
 
 When the human answers outside Nottario (in the chat, or anywhere
 else), call `questions.record_answer` with their answer straight away,
@@ -152,7 +154,9 @@ of your reply.
 ## Writing a good question
 
 Give the context, what you need, and what each answer leads to. The
-human reads it cold, maybe hours later, next to other questions.
+human reads it cold, maybe hours later, next to other questions, so it
+must stand on its own: everything needed to answer is in the question,
+not in a document or file it links to.
 
 Free text:
 
@@ -178,6 +182,19 @@ recommended_reason: "Matches how tasks are deleted today"
 
 One decision per question. Prefer options when the choices are known:
 the human answers in one keystroke.
+
+## Manual verification
+
+When the human has to try something by hand (a UI flow, a deploy, a
+migration), ask it as questions on the task being verified:
+
+- **One question per area**, with the steps to follow inside the
+  question (it takes up to 4000 characters): where to go, what to do,
+  what they should see.
+- **Options** like `All OK` and `Something fails`; the human describes
+  the failure in their own text or note.
+- If the verification is a sizeable job of its own, it is a task with
+  role `qa`, and the questions go on that task.
 
 ## When to take answers
 
